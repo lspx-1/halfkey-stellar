@@ -5,7 +5,7 @@ Swap shielded ZEC for XLM or USDC on Stellar, and back, without a custodian or a
 **Live on both test networks: https://halfkey-stellar.lspx.org**
 
 - The ZEC moves from one shielded note to another. The Zcash chain shows no amount, no sender and no receiver.
-- The XLM or USDC sits in a small Soroban contract that nobody owns or can change: [`CDHEFWXYGG4FHQ5SW7QCRGGKLYRFM5HRYHNQYER3LOTP4FXFKVJSCGXH`](https://stellar.expert/explorer/testnet/contract/CDHEFWXYGG4FHQ5SW7QCRGGKLYRFM5HRYHNQYER3LOTP4FXFKVJSCGXH).
+- The XLM or USDC sits in a small Soroban contract that nobody owns or can change: [`CCVCYSWKRDTFXLLZJ4EFL5RGTAPG6FPB4KLL4BFTJUU4JHV45SWYBZF4`](https://stellar.expert/explorer/testnet/contract/CCVCYSWKRDTFXLLZJ4EFL5RGTAPG6FPB4KLL4BFTJUU4JHV45SWYBZF4).
 - Someone who sells ZEC needs no XLM, not even for fees. A new address that does not exist on the ledger yet can receive the payout.
 - One switch sends all requests of the page through the Nym mixnet, so the IP address stays hidden too.
 - You need no Zcash wallet to try it. The page holds a throwaway one and the desk gives it free test ZEC.
@@ -57,11 +57,15 @@ Soroban offers no call for "secret times generator" on secp256k1, and doing it i
 
 A new account cannot pay a fee. So the desk creates a one-off account with 1.8 XLM and adds a key from the user's browser as a signer. The browser signs the claim with that key, and the contract always pays to the address in the terms, no matter who sends the claim. Later the desk closes the account and gets the rest back. If the desk removes the account to block a claim, any other wallet can send it.
 
+### Rent that nobody expects
+
+On 22 December 2026 the test network grew past its target size for stored data. Within hours, rent rose so much that a claim cost 3.15 XLM instead of 0.016, more than the one-off account held. The first version of the contract bought 30 days at every step and wrote the secret into a record that grew. Now a record keeps its size from the start and lives for the 7 days that the network requires. The side that opens the swap pays that rent, and a claim costs about 0.001 XLM, however high rent goes.
+
 ### What you have to trust
 
 - **Not the desk.** The other side in the demo is a small service. The browser creates the user's secret, checks the proof, the terms and the lock on every configured Stellar node, scans Zcash itself, and signs the claim itself.
 - **You must come back in time.** A seller who has paid the ZEC has to claim before `refundAfter` (3 hours in the demo). Otherwise the buyer can refund. The page claims on its own while it is open.
-- **Records get archived.** Stellar moves old entries to an archive after about 30 days without use. A swap is long over by then, and anyone can restore an entry.
+- **Records get archived.** Stellar moves an entry to an archive after about 7 days, and the contract accepts no lock longer than 3 days. A swap is over by then, and anyone can restore an entry or keep it alive with `extend`.
 - **If nobody acts, the money waits.** A side that disappears for good before revealing its secret can leave the ZEC stuck. The buyer's locked money is what makes this expensive.
 - **The page itself.** As with any web wallet, a changed page could steal a secret. Run it locally if that matters to you.
 
@@ -83,16 +87,18 @@ All on the test networks, all run through the web page in a scripted browser. Bo
 
 | Swap | Step | Transaction |
 |---|---|---|
-| ZEC to XLM through the mixnet, paid with the test wallet in the page | ZEC to the shared address | [`499c5dca…e37073`](https://testnet.zecblock.com/tx/499c5dca3d27450fef72099dcc6bd5cb0ab127e9aca459b24e2b3b6396e37073) |
-|  | XLM claimed to a new account | [`770c810a…e40920`](https://stellar.expert/explorer/testnet/tx/770c810a4a23f0c783ca1e0091ccbc468c197b2dbc76ad7f4221d00330e40920) |
-| ZEC to USDC | ZEC to the shared address | [`d2f6eb30…218cb0`](https://testnet.zecblock.com/tx/d2f6eb301ba5c5b304eecc7df2e8a518b61950074742ecec0a57145969218cb0) |
-|  | USDC claimed | [`1d092bf0…8d80ed`](https://stellar.expert/explorer/testnet/tx/1d092bf06683c466ff12e72db6fb2650247f0ae6e93c56a3ecd069e2438d80ed) |
-| XLM to ZEC | XLM locked by the user | [`785d3db5…a53bcb`](https://stellar.expert/explorer/testnet/tx/785d3db5499e7b3bc2004cf203095ab84b1dcfdd57145efaa5f9341cd4a53bcb) |
-|  | ZEC taken by the user | [`31e89ad4…9bf05e`](https://testnet.zecblock.com/tx/31e89ad4abd1c690636d23ea6ae2238f8aba0382a594d82d9afc054b5d9bf05e) |
-| Called off | XLM back, other secret revealed | [`c9be78e4…70f72a`](https://stellar.expert/explorer/testnet/tx/c9be78e4b7c37c7e3ba664211da77ce67ff9e7c685ca54e5c640f5b86070f72a) |
-|  | ZEC back with its owner | [`343e2b17…fe8dcf`](https://testnet.zecblock.com/tx/343e2b17b963f9ba0476b9ec399f46e680b5e24ba92fa3a3f91767194afe8dcf) |
+| ZEC to XLM, paid with the test wallet in the page | ZEC to the shared address | [`152a67e6…e8169a`](https://testnet.zecblock.com/tx/152a67e6eed926878487cc038f64fe7a75d0011e99cd0995e0d825ab1ce8169a) |
+|  | XLM claimed to a new account | [`3112511c…5c1836`](https://stellar.expert/explorer/testnet/tx/3112511ca114e80f496d59ebe64935e1bced3b5bbeba8791c206e6f1815c1836) |
+| ZEC to USDC, paid the same way | ZEC to the shared address | [`78c40c80…9a94b4`](https://testnet.zecblock.com/tx/78c40c805c013705c975fb2281ed706cdf52ad78becd3e1cafcf73da849a94b4) |
+|  | USDC claimed | [`6d9e3bc6…e81897`](https://stellar.expert/explorer/testnet/tx/6d9e3bc6c8765a70fe728e2ed0ebadcc70585535eb1155a6bba9ccbe1ee81897) |
+| XLM to ZEC | XLM locked by the user | [`434143e1…33de92`](https://stellar.expert/explorer/testnet/tx/434143e12e5ceb89c5be14f1bee70c48fd63d5e27f460ca75f9086294633de92) |
+|  | ZEC taken by the user | [`cbe3d9a5…61ae91`](https://testnet.zecblock.com/tx/cbe3d9a5d1a0f836cb461f3460ea1fd0b65cf3839798ce42878f442f5f61ae91) |
+| Called off | XLM back, other secret revealed | [`7b5d352a…c58af8`](https://stellar.expert/explorer/testnet/tx/7b5d352ab5f3c6ac772ffed995b27a417c0bf1f8096057771f1417f29cc58af8) |
+|  | ZEC back with its owner | [`e4a33ef5…7af9ed`](https://testnet.zecblock.com/tx/e4a33ef528cdb9b630be99072f2d2dd7c1fb4a1e3b05cf52396049d7d07af9ed) |
 
-The contract has 8 tests, among them every deadline boundary, failed payments, wrong secrets and the comparison of the curve trick with a plain multiplication.
+Three of these ran at the same time. An earlier swap went through the mixnet, still with the previous version of the contract: [`499c5dca…e37073`](https://testnet.zecblock.com/tx/499c5dca3d27450fef72099dcc6bd5cb0ab127e9aca459b24e2b3b6396e37073) and [`770c810a…e40920`](https://stellar.expert/explorer/testnet/tx/770c810a4a23f0c783ca1e0091ccbc468c197b2dbc76ad7f4221d00330e40920).
+
+The contract has 9 tests, among them every deadline boundary, failed payments, wrong secrets, a record that never grows, and the comparison of the curve trick with a plain multiplication.
 
 ## Try it
 

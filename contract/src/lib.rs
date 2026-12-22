@@ -65,11 +65,12 @@ const GX: [u8; 32] = [
 // The order of secp256k1 and its half, lowest word first.
 const N: [u64; 4] = [0xBFD25E8CD0364141, 0xBAAEDCE6AF48A03B, 0xFFFFFFFFFFFFFFFE, 0xFFFFFFFFFFFFFFFF];
 const HALF_N: [u64; 4] = [0xDFE92F46681B20A0, 0x5D576E7357A4501D, 0xFFFFFFFFFFFFFFFF, 0x7FFFFFFFFFFFFFFF];
-// About 30 days in ledgers of 5 seconds. Every step renews it, and anyone may renew it. After that the
-// network archives the record, and it can still be restored. The contract's own rent is not charged to users.
+// The network keeps a new record for at least 7 days. Swaps rely on that and buy no extra time, because rent
+// can rise a thousandfold within hours. A record that is archived later can still be restored.
+// Longest lock the contract accepts, well inside those 7 days.
+const MAX_LOCK: u64 = 3 * 86_400;
+// What `extend` buys: about 30 days in ledgers of 5 seconds.
 const KEEP: u32 = 30 * 17_280;
-// Longest lock the contract accepts, well inside `KEEP`.
-const MAX_LOCK: u64 = 7 * 86_400;
 
 #[contract]
 pub struct HalfkeySwap;
@@ -144,23 +145,30 @@ impl HalfkeySwap {
         Ok(())
     }
 
-    pub fn get(env: Env, id: BytesN<32>) -> Option<Record> { env.storage().persistent().get(&id) }
+    pub fn get(env: Env, id: BytesN<32>) -> Option<Record> { load(&env, &id).ok() }
 
     pub fn point_of(env: Env, secret: BytesN<32>) -> Result<BytesN<20>, Error> { point_of(&env, &secret) }
 
     // Keeps a swap readable for another 30 days.
     pub fn extend(env: Env, id: BytesN<32>) -> Result<(), Error> {
         load(&env, &id)?;
-        keep(&env, &id);
+        let ttl = KEEP.min(env.storage().max_ttl());
+        env.storage().persistent().extend_ttl(&id, ttl, ttl);
         Ok(())
     }
 }
 
-fn load(env: &Env, id: &BytesN<32>) -> Result<Record, Error> { env.storage().persistent().get(id).ok_or(Error::BadState) }
-fn save(env: &Env, id: &BytesN<32>, r: &Record) { env.storage().persistent().set(id, r); keep(env, id); }
-fn keep(env: &Env, id: &BytesN<32>) {
-    let ttl = KEEP.min(env.storage().max_ttl());
-    env.storage().persistent().extend_ttl(id, ttl, ttl);
+// Room for the secret is reserved from the start, as 32 zero bytes. The record never grows, so whoever opens the
+// swap pays all of its rent, and a claim costs next to nothing.
+type Stored = (Swap, State, BytesN<32>);
+fn load(env: &Env, id: &BytesN<32>) -> Result<Record, Error> {
+    let (swap, state, secret): Stored = env.storage().persistent().get(id).ok_or(Error::BadState)?;
+    let known = state == State::Claimed || state == State::Refunded;
+    Ok(Record { swap, state, secret: if known { Some(secret) } else { None } })
+}
+fn save(env: &Env, id: &BytesN<32>, r: &Record) {
+    let secret = r.secret.clone().unwrap_or(BytesN::from_array(env, &[0; 32]));
+    env.storage().persistent().set(id, &(r.swap.clone(), r.state, secret));
 }
 
 // secret*G, computed by the host's signature recovery instead of inside the contract.

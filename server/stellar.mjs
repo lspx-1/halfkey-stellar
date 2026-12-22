@@ -67,7 +67,7 @@ export class Stellar {
     const hash = hex(tx.hash()), end = Date.now() + 130_000; let last;
     const push = () => Promise.allSettled(this.nodes.map(n => n.sendTransaction(tx)));
     const first = await push(), bad = first.filter(x => x.status === 'fulfilled' && x.value.status === 'ERROR');
-    if (bad.length === first.length) throw Error(`Stellar rejected the transaction: ${bad[0].value.errorResult?.result().switch().name ?? 'unknown reason'}`);
+    if (bad.length === first.length) throw Error(`Stellar rejected the transaction: ${bad[0].value.errorResult?.result?.type ?? 'unknown reason'}`);
     if (first.every(x => x.status === 'rejected')) throw Error('No Stellar node accepted the transaction.');
     for (let i = 1; Date.now() < end; i++) {
       await sleep(1500);

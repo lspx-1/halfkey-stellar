@@ -139,3 +139,17 @@ fn a_failed_payment_changes_nothing() {
     assert!(t.c.try_open(&s).is_err());
     assert_eq!(t.c.get(&t.c.id_of(&s)), None);
 }
+
+#[test]
+fn a_record_never_grows() {
+    // Whoever claims must not pay rent, and rent is due when a record grows.
+    let t = setup();
+    let id = t.c.open(&t.swap);
+    let size = || t.env.as_contract(&t.c.address, || t.env.storage().persistent().get::<_, Stored>(&id).unwrap().to_xdr(&t.env).len());
+    let first = size();
+    assert_eq!(t.c.get(&id).unwrap().secret, None);
+    t.c.set_ready(&id);
+    assert_eq!(size(), first);
+    t.c.claim(&id, &t.s(A));
+    assert_eq!(size(), first);
+}

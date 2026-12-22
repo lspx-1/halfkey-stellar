@@ -1,42 +1,42 @@
 [
  [
-  "ZEC to XLM over Nym: ZEC to the shared address",
+  "ZEC to XLM: ZEC to the shared address",
   "zec",
-  "499c5dca3d27450fef72099dcc6bd5cb0ab127e9aca459b24e2b3b6396e37073"
+  "152a67e6eed926878487cc038f64fe7a75d0011e99cd0995e0d825ab1ce8169a"
  ],
  [
-  "ZEC to XLM over Nym: XLM claimed to a new account",
+  "ZEC to XLM: XLM claimed to a new account",
   "xlm",
-  "770c810a4a23f0c783ca1e0091ccbc468c197b2dbc76ad7f4221d00330e40920"
+  "3112511ca114e80f496d59ebe64935e1bced3b5bbeba8791c206e6f1815c1836"
  ],
  [
   "ZEC to USDC: ZEC to the shared address",
   "zec",
-  "d2f6eb301ba5c5b304eecc7df2e8a518b61950074742ecec0a57145969218cb0"
+  "78c40c805c013705c975fb2281ed706cdf52ad78becd3e1cafcf73da849a94b4"
  ],
  [
   "ZEC to USDC: USDC claimed",
   "xlm",
-  "1d092bf06683c466ff12e72db6fb2650247f0ae6e93c56a3ecd069e2438d80ed"
+  "6d9e3bc6c8765a70fe728e2ed0ebadcc70585535eb1155a6bba9ccbe1ee81897"
  ],
  [
   "XLM to ZEC: XLM locked by the user",
   "xlm",
-  "785d3db5499e7b3bc2004cf203095ab84b1dcfdd57145efaa5f9341cd4a53bcb"
+  "434143e12e5ceb89c5be14f1bee70c48fd63d5e27f460ca75f9086294633de92"
  ],
  [
   "XLM to ZEC: ZEC taken by the user",
   "zec",
-  "31e89ad4abd1c690636d23ea6ae2238f8aba0382a594d82d9afc054b5d9bf05e"
+  "cbe3d9a5d1a0f836cb461f3460ea1fd0b65cf3839798ce42878f442f5f61ae91"
  ],
  [
   "Called off: XLM back, other secret revealed",
   "xlm",
-  "c9be78e4b7c37c7e3ba664211da77ce67ff9e7c685ca54e5c640f5b86070f72a"
+  "7b5d352ab5f3c6ac772ffed995b27a417c0bf1f8096057771f1417f29cc58af8"
  ],
  [
   "Called off: ZEC back with its owner",
   "zec",
-  "343e2b17b963f9ba0476b9ec399f46e680b5e24ba92fa3a3f91767194afe8dcf"
+  "e4a33ef528cdb9b630be99072f2d2dd7c1fb4a1e3b05cf52396049d7d07af9ed"
  ]
 ]
