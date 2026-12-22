@@ -29,7 +29,7 @@
         <circle class="box" cx="200" cy="108" r="46"/><path class="g" d="M197.500 74a34 34 0 0 0 0 68z"/><path class="n" d="M202.500 74a34 34 0 0 1 0 68z"/>
         <text x="200" y="182" text-anchor="middle">Shielded ZEC</text><text class="s" x="200" y="202" text-anchor="middle">moves only with both halves</text>
       </svg>
-      <figcaption><span id="order">The desk is the other side of your swap. It locks its XLM or USDC before you pay. If one side walks away, each side can take its own money back.</span> You need no wallet to try it: any Stellar address and the test ZEC in this page are enough.</figcaption>
+      <figcaption><span id="order">The desk is the other side of your swap. It locks its XLM or USDC before you pay. If one side walks away, each side can take its own money back. You need no wallet to try it: any Stellar address and the test ZEC in this page are enough.</span></figcaption>
     </figure>
     <div class="card" id="app">
       <form id="form">
@@ -48,7 +48,7 @@
         <p class="error" id="targetError" role="alert"></p>
         <button type="button" class="link below" id="fillTest" hidden>Use a free test wallet in this page</button>
         <p class="hint" id="targetHint">A new, empty address works. You need no XLM for fees.</p>
-        <label class="check"><input type="checkbox" id="hide"><span>Hide my IP address<small id="nymState">Sends all requests of this page through the Nym mixnet. Slower, loads 7 MB once.</small></span></label>
+        <label class="check"><input type="checkbox" id="hide"><span>Hide my IP address<small id="nymState">Sends the swap's requests through the Nym mixnet. Opening this page is still a direct connection. Slower, loads 7 MB once.</small></span></label>
         <button class="main" id="go" disabled>Start swap</button>
         <p class="error" id="formError" role="alert"></p>
         <button type="button" class="link" id="restore">Open a recovery file</button><input type="file" id="restoreFile" accept=".json,application/json" hidden>
@@ -74,7 +74,7 @@
         <tr><th>Amount</th><td data-l="On Zcash" class="yes">Hidden</td><td data-l="On Stellar">Visible, in XLM or USDC</td></tr>
         <tr><th>Sender and receiver</th><td data-l="On Zcash" class="yes">Hidden</td><td data-l="On Stellar">The contract, the funder and the payout address</td></tr>
         <tr><th>Link to the other chain</th><td data-l="On Zcash" class="yes">None stored</td><td data-l="On Stellar">A random number that means nothing on Zcash</td></tr>
-        <tr><th>Your IP address</th><td colspan="2">Seen by this site and the public nodes, unless you switch on “Hide my IP address”. Your wallets use their own connections either way.</td></tr>
+        <tr><th>Your IP address</th><td colspan="2">This site sees it when you open the page. “Hide my IP address” hides it from the swap service and the public nodes after that. Your wallets use their own connections either way.</td></tr>
       </tbody>
     </table><p>The other side of your swap knows both amounts and can watch the shared address. Someone who watches both chains can still guess from timing.</p></div>
   </div></section>

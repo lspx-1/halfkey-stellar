@@ -7,7 +7,7 @@ Swap shielded ZEC for XLM or USDC on Stellar, and back, without a custodian or a
 - The ZEC moves from one shielded note to another. The Zcash chain shows no amount, no sender and no receiver.
 - The XLM or USDC sits in a small Soroban contract that nobody owns or can change: [`CCVCYSWKRDTFXLLZJ4EFL5RGTAPG6FPB4KLL4BFTJUU4JHV45SWYBZF4`](https://stellar.expert/explorer/testnet/contract/CCVCYSWKRDTFXLLZJ4EFL5RGTAPG6FPB4KLL4BFTJUU4JHV45SWYBZF4).
 - Someone who sells ZEC needs no XLM, not even for fees. A new address that does not exist on the ledger yet can receive the payout.
-- One switch sends all requests of the page through the Nym mixnet, so the IP address stays hidden too.
+- One switch sends the requests of a swap through the Nym mixnet. Opening the page itself is still a direct connection.
 - You need no Zcash wallet to try it. The page holds a throwaway one and the desk gives it free test ZEC.
 
 This is a hackathon project. Neither the contract nor the cryptography has been audited.
