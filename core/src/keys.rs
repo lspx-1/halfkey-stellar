@@ -83,3 +83,16 @@ pub fn joint_ask(a: &Half, b: &Half, fvk: &FullViewingKey) -> Result<SigningKey<
 }
 
 pub fn address(fvk: &FullViewingKey) -> orchard::Address { fvk.address_at(0u32, Scope::External) }
+
+/// Plain wallet for tests: both halves in one JSON text.
+pub fn new_wallet(birthday: u32) -> String {
+    let s = || hex::encode(Half::random().to_be());
+    serde_json::json!({"a": s(), "b": s(), "seedA": s(), "seedB": s(), "birthday": birthday}).to_string()
+}
+pub fn open_wallet(json: &str) -> Result<(Half, Half, FullViewingKey, u32)> {
+    let v: serde_json::Value = serde_json::from_str(json)?;
+    let h = |k: &str| -> Result<[u8; 32]> { Ok(hex::decode(v[k].as_str().context("field missing")?)?.try_into().ok().context("length")?) };
+    let (a, b) = (Half::from_be(h("a")?)?, Half::from_be(h("b")?)?);
+    let fvk = joint_fvk(&a.point_pallas(), &b.point_pallas(), &h("seedA")?, &h("seedB")?)?;
+    Ok((a, b, fvk, v["birthday"].as_u64().context("birthday")? as u32))
+}

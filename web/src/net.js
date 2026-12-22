@@ -1,8 +1,5 @@
-// Every request of this page goes through net() or ethers' request hook below, and both ask
-// one switch. If the switch is on and the mixnet is down, requests fail. They never fall back.
-import { FetchRequest } from 'ethers';
-
-const KEY = 'halfkey.hide', realFetch = window.fetch.bind(window);
+// Every request of this page goes through net() or window.fetch, and both ask one switch. If the switch is on and the mixnet is down, requests fail. They never fall back.
+const KEY = 'halfkey-stellar.hide', realFetch = window.fetch.bind(window);
 let on = localStorage.getItem(KEY) === '1', tunnel = null;
 export const hidden = () => on;
 
@@ -31,12 +28,8 @@ export async function hide(value, say) {
 
 export const net = async (url, init) => on ? (await mix()).mixFetch(new URL(url, location.href).href, init) : realFetch(url, init);
 
-const direct = FetchRequest.createGetUrlFunc();
-FetchRequest.registerGetUrl(async (req, signal) => on ? (await mix()).mixGetUrl(req, signal) : direct(req, signal));
-
-// A dependency that calls fetch() on its own must not leak either.
+// The Stellar library and every other dependency call fetch() on their own. They must not leak either.
 window.fetch = (input, init) => {
   const u = new URL(input?.url ?? input, location.href);
-  if (on && !['blob:', 'data:'].includes(u.protocol)) return Promise.reject(Error(`Blocked a direct request to ${u.host}`));
-  return realFetch(input, init);
+  return on && !['blob:', 'data:'].includes(u.protocol) ? net(u.href, init) : realFetch(input, init);
 };

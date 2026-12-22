@@ -7,6 +7,9 @@ export const lock: (a: number, b: number, c: number, d: number, e: number, f: nu
 export const scan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const start: () => void;
 export const sweep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number, number];
+export const wallet_balance: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const wallet_new: (a: number, b: number, c: number) => [number, number, number, number];
+export const wallet_send: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
 export const rustsecp256k1_v0_14_default_error_callback_fn: (a: number, b: number) => void;
 export const rustsecp256k1_v0_14_default_illegal_callback_fn: (a: number, b: number) => void;
 export const rustsecp256k1_v0_14_context_create: (a: number) => number;

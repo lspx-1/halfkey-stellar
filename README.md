@@ -1,39 +1,40 @@
-# Halfkey
+# Halfkey for Stellar
 
-Swap shielded ZEC for BNB, and back, without a custodian or a bridge token.
+Swap shielded ZEC for XLM or USDC on Stellar, and back, without a custodian or a bridge token.
 
-**Live on both mainnets: https://halfkey.lspx.org** (limits: 0.0005 to 0.0015 ZEC per swap)
+**Live on both test networks: https://halfkey-stellar.lspx.org**
 
 - The ZEC moves from one shielded note to another. The Zcash chain shows no amount, no sender and no receiver.
-- The BNB sits in a small contract that nobody owns: [`0x6465B984cF6F816a4b85901aE40db990c8A0BCfb`](https://bscscan.com/address/0x6465B984cF6F816a4b85901aE40db990c8A0BCfb), [verified on Sourcify](https://sourcify.dev/server/v2/contract/56/0x6465B984cF6F816a4b85901aE40db990c8A0BCfb).
-- Someone who sells ZEC needs no BNB, not even for gas. A new, empty address can receive the payout.
+- The XLM or USDC sits in a small Soroban contract that nobody owns or can change: [`CDHEFWXYGG4FHQ5SW7QCRGGKLYRFM5HRYHNQYER3LOTP4FXFKVJSCGXH`](https://stellar.expert/explorer/testnet/contract/CDHEFWXYGG4FHQ5SW7QCRGGKLYRFM5HRYHNQYER3LOTP4FXFKVJSCGXH).
+- Someone who sells ZEC needs no XLM, not even for fees. A new address that does not exist on the ledger yet can receive the payout.
 - One switch sends all requests of the page through the Nym mixnet, so the IP address stays hidden too.
+- You need no Zcash wallet to try it. The page holds a throwaway one and the desk gives it free test ZEC.
 
 This is a hackathon project. Neither the contract nor the cryptography has been audited.
 
 ## The problem
 
-Shielded ZEC cannot reach BNB Chain without giving something up. An exchange wants an account. A bridge or an intent service takes custody for a while, and most of them pay in or out through a transparent address, which undoes the shielding. Hash locks, the usual tool for atomic swaps, do not exist in the shielded pools, because these have no scripts.
+Shielded ZEC cannot reach Stellar without giving something up. An exchange wants an account. A bridge or an intent service takes custody for a while, and most of them pay in or out through a transparent address, which undoes the shielding. Hash locks, the usual tool for atomic swaps, do not exist in the shielded pools, because these have no scripts.
 
 ## How it works
 
 A shielded Zcash address belongs to a spending key. Halfkey splits that key.
 
 1. The ZEC seller picks a secret `a`, the buyer picks `b`. Both share the viewing part, so both can see the shared address. Only `a + b` can spend from it.
-2. Each side proves that the same secret stands behind a point on Pallas (Zcash) and a point on secp256k1 (BNB Chain).
-3. The buyer locks BNB in the contract with both secp256k1 points.
+2. Each side proves that the same secret stands behind a point on Pallas (Zcash) and a point on secp256k1 (Stellar contract).
+3. The buyer locks XLM or USDC in the contract with both secp256k1 points.
 4. The seller checks the lock and sends ZEC to the shared address.
-5. The buyer sees the ZEC and marks the swap ready. The seller claims the BNB, and the contract only pays for `a`. Now `a` is public, and the buyer holds the whole key.
+5. The buyer sees the ZEC and marks the swap ready. The seller claims the money, and the contract only pays for `a`. Now `a` is public, and the buyer holds the whole key.
 6. If the swap stops, the buyer's refund only works with `b`. Then the seller holds the whole key and takes the ZEC back.
 
-So the ZEC always follows the BNB. The contract checks a secret with one `ecrecover` call.
+So the ZEC always follows the money on Stellar.
 
 ```
- seller (a)                     BNB Chain                      buyer (b)
+ seller (a)                     Stellar                        buyer (b)
      |<------- points and proofs, exchanged off chain -------------->|
-     |                         open(BNB, A, B) <---------------------|
+     |                         open(XLM, A, B) <---------------------|
      |--- ZEC to key a+b (shielded) -------------------------------->|
-     |                         setReady() <--------------------------|
+     |                         set_ready() <-------------------------|
      |--- claim(a) ----------> pays the seller, publishes a -------->|
      |                                         ZEC moves with a+b <--|
 ```
@@ -46,62 +47,72 @@ So the ZEC always follows the BNB. The contract checks a secret with one `ecreco
 | Ready, or after `readyBy` | Seller can claim |
 | After `refundAfter` | Only the buyer can refund |
 
-The windows never overlap. A fuzz test checks this.
+The windows never overlap. A test walks through every boundary.
+
+### One curve multiplication without a curve multiplication
+
+Soroban offers no call for "secret times generator" on secp256k1, and doing it in WebAssembly is slow and large. The contract lets the host function `secp256k1_recover` do it. Recovering a key from the message hash 0, `r = G.x` and `s = secret * G.x mod n` returns exactly `secret * G`. The contract only computes one product modulo `n` itself, and the whole program stays below 10 KB. Tests compare the result with a plain multiplication for 400 random secrets.
+
+### The claim costs the seller nothing
+
+A new account cannot pay a fee. So the desk creates a one-off account with 1.8 XLM and adds a key from the user's browser as a signer. The browser signs the claim with that key, and the contract always pays to the address in the terms, no matter who sends the claim. Later the desk closes the account and gets the rest back. If the desk removes the account to block a claim, any other wallet can send it.
 
 ### What you have to trust
 
-- **Not the desk.** The other side in the demo is a small service. The browser creates the user's secret, checks the proof, the terms and the lock on two BNB Chain nodes, scans Zcash itself, and signs the claim itself.
+- **Not the desk.** The other side in the demo is a small service. The browser creates the user's secret, checks the proof, the terms and the lock on every configured Stellar node, scans Zcash itself, and signs the claim itself.
 - **You must come back in time.** A seller who has paid the ZEC has to claim before `refundAfter` (3 hours in the demo). Otherwise the buyer can refund. The page claims on its own while it is open.
-- **If nobody acts, the money waits.** A side that disappears for good before revealing its secret can leave the ZEC stuck. The buyer's locked BNB is what makes this expensive.
+- **Records get archived.** Stellar moves old entries to an archive after about 30 days without use. A swap is long over by then, and anyone can restore an entry.
+- **If nobody acts, the money waits.** A side that disappears for good before revealing its secret can leave the ZEC stuck. The buyer's locked money is what makes this expensive.
 - **The page itself.** As with any web wallet, a changed page could steal a secret. Run it locally if that matters to you.
 
 ### What others can see
 
-| | Zcash | BNB Chain |
+| | Zcash | Stellar |
 |---|---|---|
-| Amount | hidden | visible, in BNB |
+| Amount | hidden | visible, in XLM or USDC |
 | Parties | hidden | funder and payout address |
 | Link between the chains | none stored | none stored |
 
 The other side of the swap knows both amounts and can watch the shared address, but not where the ZEC goes afterwards. Timing can still give hints to someone who watches both chains.
 
-With "Hide my IP address" on, every request of the page goes through the Nym mixnet: the desk API, the Zcash blocks and the BNB Chain nodes. If the mixnet fails, requests fail. They never fall back. Every visit uses a new Nym identity and entry node. Three things stay direct: loading the page itself, setting up the Nym connection, and the connections that a wallet makes on its own. Noir Wallet has a Nym setting for those.
+With "Hide my IP address" on, every request of the page goes through the Nym mixnet: the desk API, the Zcash blocks and the Stellar nodes. If the mixnet fails, requests fail. They never fall back. Every visit uses a new Nym identity and entry node. Three things stay direct: loading the page itself, setting up the Nym connection, and the connections that a wallet makes on its own.
 
 ## Evidence
 
-All on mainnet, all run through the web page. Both sides of these swaps belonged to us.
+All on the test networks, all run through the web page in a scripted browser. Both sides of these swaps belonged to us. The Stellar wallet in these runs was a stand-in that signs with a test key; a real wallet extension has not been tested yet.
 
 | Swap | Step | Transaction |
 |---|---|---|
-| ZEC to BNB, paid with Noir Wallet | ZEC to the shared address | [`b03a0c7a…665878`](https://blockchair.com/zcash/transaction/b03a0c7ae48d8440ad6bca4bd7d09a93ed9cbf19ad5813fa7216bdf6cb665878) |
-| | BNB claimed | [`0x9f6e7cb2…068b48`](https://bscscan.com/tx/0x9f6e7cb21efcb58f61c608ea0fcd9488ecf5ae9b22a53ede4887e45102068b48) |
-| BNB to ZEC, both sides in Noir Wallet | BNB locked | [`0x1245fb70…431c4d`](https://bscscan.com/tx/0x1245fb705dc5a5780d3da30708ed55f837bf51365e70171825bad94d2c431c4d) |
-| | ZEC taken by the user | [`0355ed0f…c24c3a`](https://blockchair.com/zcash/transaction/0355ed0fd9ee9d23022baeec57defb7d5d3e308299ded0c3c3783b7159c24c3a) |
-| Called off | BNB back | [`0xc7d0437e…86d828`](https://bscscan.com/tx/0xc7d0437e3829a9c447f4dafae81e46e3173f90b0138f528fb6f6d2bc6686d828) |
-| | ZEC back | [`0f9adef6…2dc88d`](https://blockchair.com/zcash/transaction/0f9adef6a844b7e59853ad628f9aa89891dec7665665a897e820cc2ae72dc88d) |
-| ZEC to BNB over the mixnet | BNB claimed | [`0x1d20b991…7eb699`](https://bscscan.com/tx/0x1d20b9912842abdb3dfd09960a4db79b12778dfae1bbcb14cb2410ff977eb699) |
+| ZEC to XLM through the mixnet, paid with the test wallet in the page | ZEC to the shared address | [`499c5dca…e37073`](https://testnet.zecblock.com/tx/499c5dca3d27450fef72099dcc6bd5cb0ab127e9aca459b24e2b3b6396e37073) |
+|  | XLM claimed to a new account | [`770c810a…e40920`](https://stellar.expert/explorer/testnet/tx/770c810a4a23f0c783ca1e0091ccbc468c197b2dbc76ad7f4221d00330e40920) |
+| ZEC to USDC | ZEC to the shared address | [`d2f6eb30…218cb0`](https://testnet.zecblock.com/tx/d2f6eb301ba5c5b304eecc7df2e8a518b61950074742ecec0a57145969218cb0) |
+|  | USDC claimed | [`1d092bf0…8d80ed`](https://stellar.expert/explorer/testnet/tx/1d092bf06683c466ff12e72db6fb2650247f0ae6e93c56a3ecd069e2438d80ed) |
+| XLM to ZEC | XLM locked by the user | [`785d3db5…a53bcb`](https://stellar.expert/explorer/testnet/tx/785d3db5499e7b3bc2004cf203095ab84b1dcfdd57145efaa5f9341cd4a53bcb) |
+|  | ZEC taken by the user | [`31e89ad4…9bf05e`](https://testnet.zecblock.com/tx/31e89ad4abd1c690636d23ea6ae2238f8aba0382a594d82d9afc054b5d9bf05e) |
+| Called off | XLM back, other secret revealed | [`c9be78e4…70f72a`](https://stellar.expert/explorer/testnet/tx/c9be78e4b7c37c7e3ba664211da77ce67ff9e7c685ca54e5c640f5b86070f72a) |
+|  | ZEC back with its owner | [`343e2b17…fe8dcf`](https://testnet.zecblock.com/tx/343e2b17b963f9ba0476b9ec399f46e680b5e24ba92fa3a3f91767194afe8dcf) |
 
-`runs/` holds the records of two earlier command line swaps against the first version of the contract. The second version also stores the revealed secret, because public nodes delete old events.
+The contract has 8 tests, among them every deadline boundary, failed payments, wrong secrets and the comparison of the curve trick with a plain multiplication.
 
 ## Try it
 
-**Sell ZEC:** open https://halfkey.lspx.org, enter any BNB Chain address, press *Start swap* and pay with Noir Wallet or scan the code with any wallet that sends shielded ZEC. It takes about three minutes, mostly Zcash confirmations.
+**Sell ZEC, no wallet needed:** open https://halfkey-stellar.lspx.org, enter any Stellar address and press *Start swap*. Then choose *Pay with free test ZEC*. It takes three to five minutes, mostly Zcash confirmations.
 
-**Buy ZEC:** choose *BNB to ZEC*, enter a unified address (`u1…`) and lock the BNB with Noir Wallet, MetaMask or another browser wallet.
+**Buy ZEC:** choose *Buy ZEC*, press *Use a free test wallet in this page* and lock the XLM with a wallet that is set to the test network. [Friendbot](https://lab.stellar.org/account/fund) fills it. The page uses [Stellar Wallets Kit](https://github.com/Creit-Tech/Stellar-Wallets-Kit) and offers Varial (formerly Freighter), xBull, LOBSTR, Albedo, Hana and Rabet.
 
 ## Run it yourself
 
-You need Rust, Node 22 and, for the contract, Foundry.
+You need Rust, Node 22 and, for the contract, [stellar-cli](https://github.com/stellar/stellar-cli) 30.
 
 ```sh
-cd core && cargo build --release && cargo test --release   # keys, proofs, Zcash
-cd ../contracts && forge test                              # contract
-cd ../web && npm install && npm run build                  # page
+cd contract && cargo test && stellar contract build   # contract
+cd ../core && cargo build --release && cargo test --release   # keys, proofs, Zcash
 cd ../server && npm install
-DATA_DIR=./data HALFKEY=../core/target/release/halfkey npm start
+cd ../web && npm install && npm run build             # page
+cd ../server && DATA_DIR=./data HALFKEY=../core/target/release/halfkey npm start
 ```
 
-Then open http://localhost:8787. On first start the desk creates its own wallets in `DATA_DIR`. `/api/config` shows both addresses. Send them a little BNB and shielded ZEC and swaps open.
+Then open http://localhost:8787. On first start the desk creates its own wallets in `DATA_DIR`. `/api/config` shows both addresses. Send them XLM and shielded ZEC and swaps open. `server/contract.json` holds the network and the contract address, `server/make-contract.mjs` writes it after a deployment of your own.
 
 The WebAssembly build is already in `web/pkg`. To rebuild it you need clang and wasm-bindgen 0.2.130:
 
@@ -113,22 +124,24 @@ wasm-bindgen --target web --out-dir ../web/pkg target/wasm32-unknown-unknown/rel
 ## Use it in your own app
 
 - **A wallet or exchange front end** can speak to any desk through the API in `server/server.mjs`: `POST /api/swaps` returns the counterparty's proof and terms, the rest happens on chain.
-- **Two people** can swap without a desk: `cli/swap.mjs` runs both roles by exchanging one file each.
-- **BEP-20 tokens** work in the contract as well (tested in Foundry, not offered in the demo), so USDT or FDUSD against ZEC is possible.
-- **Noir Wallet** is connected through the [Zcash Wallet Adapter](https://www.npmjs.com/package/@rhea-finance/zcash-wallet-adapter), see `web/src/app.js`. It holds ZEC and BNB, so this one extension covers both directions. Tested with version 2.3.0.
+- **Any Stellar asset** works in the contract, because it only calls the standard token interface. The demo offers XLM and USDC.
+- `server/stellar.mjs` is one small file that the desk and the browser share: terms, simulation, sending through several nodes and the one-off account.
 
 ## Layout
 
 | Folder | Content |
 |---|---|
-| `contracts` | `HalfkeySwap.sol` and tests |
+| `contract` | Soroban contract and tests |
 | `core` | Rust: key splitting, proof across both curves, Zcash scanning and spending, WebAssembly interface |
 | `web` | The page |
 | `server` | The desk that takes the other side |
-| `cli` | Swaps from the command line |
+
+## Where it comes from
+
+The Zcash core and the page layout were written on 21 and 22 December 2026 for [Halfkey on BNB Chain](https://halfkey.lspx.org), entered in another hackathon. New for Stellar: the contract, the Stellar module, the fee-free claim, USDC, the wallet connection, the test wallet in the page and the move to the test networks.
 
 ## Next
 
-An independent review of the proof and the contract, several desks that compete on price, USDT, and larger limits after that.
+An independent review of the proof and the contract, mainnet, several desks that compete on price, and larger limits after that.
 
 MIT licensed.

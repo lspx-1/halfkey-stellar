@@ -43,3 +43,7 @@ table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; } th, td { 
 footer { padding: 28px 20px 40px; color: var(--dim); font-size: 14px; }
 @media (max-width: 860px) { .top { grid-template-columns: 1fr; gap: 24px; padding-top: 20px; } h1 { font-size: 31px; } .steps { grid-template-columns: 1fr; } nav a:not(:last-child) { display: none; } }
 @media (max-width: 420px) { .pay .qr { flex-direction: column; align-items: flex-start; } }
+.field select { flex: 1; border: 0; outline: 0; background: var(--bg); color: inherit; font: inherit; padding: 12px 0; }
+label.gap { margin-top: 14px; }
+.pay .actions { margin-bottom: 10px; }
+.pay > button.main + button.plain { margin-top: 10px; }

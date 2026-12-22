@@ -1,16 +1,21 @@
-import { Contract, JsonRpcProvider, BrowserProvider, Wallet, ZeroAddress, formatEther, getAddress, hexlify, isAddress, randomBytes, toBeHex } from 'ethers';
+import { StellarWalletsKit } from '@creit.tech/stellar-wallets-kit/sdk';
+import { VarialModule } from '@creit.tech/stellar-wallets-kit/modules/varial';
+import { xBullModule } from '@creit.tech/stellar-wallets-kit/modules/xbull';
+import { LobstrModule } from '@creit.tech/stellar-wallets-kit/modules/lobstr';
+import { AlbedoModule } from '@creit.tech/stellar-wallets-kit/modules/albedo';
+import { HanaModule } from '@creit.tech/stellar-wallets-kit/modules/hana';
+import { RabetModule } from '@creit.tech/stellar-wallets-kit/modules/rabet';
+import { Stellar, Keypair, StrKey, UNIT, text, hex } from '../../server/stellar.mjs';
 import { NoirZcashWalletAdapter } from '@rhea-finance/zcash-wallet-adapter';
 import QRCode from 'qrcode';
 import deployment from '../../server/contract.json';
 import runs from './runs.json';
 import { hidden, hide, net } from './net.js';
 
-const NET = 'main', CONTRACT = deployment.address, STATES = ['none', 'open', 'ready', 'claimed', 'refunded'];
-const RPCS = ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'];
-const nodes = RPCS.map(u => new JsonRpcProvider(u, 56, { staticNetwork: true }));
-const chain = new Contract(CONTRACT, deployment.abi, nodes[0]);
+const NET = deployment.net, CONTRACT = deployment.address, stellar = new Stellar(deployment.net, deployment);
 const $ = id => document.getElementById(id), now = () => Date.now() / 1000;
-const bscTx = h => `https://bscscan.com/tx/${h}`, zecTx = h => `https://blockchair.com/zcash/transaction/${h}`;
+const xlmTx = h => `${stellar.explorer}/tx/${h}`, zecTx = h => NET === 'main' ? `https://blockchair.com/zcash/transaction/${h}` : `https://testnet.zecblock.com/tx/${h}`;
+const money = t => `${(+text(t.amount)).toFixed(stellar.symbol(t.token) === 'USDC' ? 4 : 3)} ${stellar.symbol(t.token)}`;
 const zecText = z => (z / 1e8).toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
 
 // --- worker, server ---
@@ -24,71 +29,101 @@ async function api(p, body) {
 const blocks = async from => { const r = await net('/api/blocks?from=' + from); if (!r.ok) throw Error('Zcash blocks are not available right now'); return new Uint8Array(await r.arrayBuffer()); };
 
 // --- storage: a swap must survive a closed tab ---
-const KEY = 'halfkey.swaps', all = () => JSON.parse(localStorage.getItem(KEY) ?? '{}');
+const KEY = 'halfkey-stellar.swaps', all = () => JSON.parse(localStorage.getItem(KEY) ?? '{}');
 const store = s => localStorage.setItem(KEY, JSON.stringify({ ...all(), [s.id]: s }));
 
-const noir = new NoirZcashWalletAdapter({ network: 'mainnet' });
+const noir = new NoirZcashWalletAdapter({ network: NET === 'main' ? 'mainnet' : 'testnet' });
 async function noirConnect() { if (!window.noirwallet?.zcash) throw Error('Noir Wallet was not found in this browser. Any wallet that sends shielded ZEC works too.'); if (!noir.isConnected) await noir.connect(); if (!noir.shieldedAddress) throw Error('Noir Wallet did not share a shielded address.'); return noir; }
-async function evm() {
-  if (!window.ethereum) throw Error('No BNB Chain wallet was found in this browser.');
-  const p = new BrowserProvider(window.ethereum); await p.send('eth_requestAccounts', []);
-  try { await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x38' }] }); }
-  catch (e) { if (e.code !== 4902) throw e; await window.ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0x38', chainName: 'BNB Smart Chain', nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 }, rpcUrls: RPCS, blockExplorerUrls: ['https://bscscan.com'] }] }); }
-  return new BrowserProvider(window.ethereum).getSigner();
+StellarWalletsKit.init({ network: stellar.passphrase, modules: [new VarialModule(), new xBullModule(), new LobstrModule(), new AlbedoModule(), new HanaModule(), new RabetModule()] });
+let account = null;
+/// The user's Stellar wallet. The address is only asked for once per visit.
+async function wallet() { account ??= (await StellarWalletsKit.authModal()).address; return account; }
+/// Builds, lets the wallet sign and sends. `before` stores the hash first, so a closed tab forgets nothing.
+async function viaWallet(fn, args, before = () => {}) {
+  const from = await wallet(), tx = await stellar.call(from, fn, args);
+  const { signedTxXdr } = await StellarWalletsKit.signTransaction(tx.toXDR(), { networkPassphrase: stellar.passphrase, address: from }), signed = stellar.parse(signedTxXdr);
+  const hash = hex(tx.hash());
+  if (hex(signed.hash()) !== hash) throw Error('The wallet changed the transaction. Nothing was sent.');
+  before(hash); message = 'Waiting for the ledger…'; if (current) draw();
+  return stellar.send(signed);
+}
+
+// --- test wallet ---
+/// On the test network the page can hold a throwaway Zcash wallet, so nobody needs to install one to try a swap.
+async function testWallet() {
+  const key = 'halfkey-stellar.testwallet', { tip } = await api('zcash/tip'), old = JSON.parse(localStorage.getItem(key) ?? 'null');
+  if (old && tip - JSON.parse(old.wallet).birthday < 1500) return old;
+  const w = await core('wallet_new', NET, tip - 1); localStorage.setItem(key, JSON.stringify(w)); return w;
+}
+async function payFromTestWallet(to, zat) {
+  const say = t => { message = t; if (current) draw(); }, need = zat + 20_000, w = await testWallet(), from = JSON.parse(w.wallet).birthday;
+  const data = async () => { const b = await blocks(from); return [b, +await core('wallet_balance', w.wallet, b)]; };
+  let [b, have] = await data();
+  if (have < need) {
+    say('Asking the desk for free test ZEC…'); await api('zcash/gift', { address: w.address });
+    say('Free test ZEC is on its way. The next block takes up to a minute or two.');
+    for (const end = now() + 600; have < need; [b, have] = await data()) { if (now() > end) throw Error('The test ZEC did not arrive. Try again.'); await new Promise(r => setTimeout(r, 6000)); }
+  }
+  say('Computing the shielded payment in your browser. This takes about half a minute.');
+  const r = await core('wallet_send', NET, w.wallet, b, to, zat); await api('zcash/broadcast', { raw: r.raw }); return r.txid;
 }
 
 // --- form ---
-let dir = 'sell', cfg = null, current = null;
+let dir = 'sell', asset = 'XLM', cfg = null, current = null;
 const zatoshi = () => { const t = $('amount').value.trim().replace(',', '.'); return /^\d+(\.\d{1,8})?$/.test(t) ? Math.round(+t * 1e8) : NaN; };
 function form() {
   const sell = dir === 'sell', z = zatoshi();
   document.querySelectorAll('[data-dir]').forEach(b => b.setAttribute('aria-selected', b.dataset.dir === dir));
   $('amountLabel').textContent = sell ? 'You send' : 'You receive'; $('otherLabel').textContent = sell ? 'You receive about' : 'You send about';
-  $('targetLabel').textContent = sell ? 'Your BNB Chain address' : 'Your shielded Zcash address'; $('target').placeholder = sell ? '0x…' : 'u1…';
+  $('targetLabel').textContent = sell ? 'Your Stellar address' : 'Your shielded Zcash address'; $('target').placeholder = sell ? 'G…' : NET === 'main' ? 'u1…' : 'utest1…';
   $('fill').textContent = sell ? "Use my wallet's address" : 'Use my Noir Wallet address';
-  $('targetHint').textContent = sell ? 'A new, empty address works. You need no BNB for gas.' : 'You pay with a BNB Chain wallet in the next step. About 0.0002 ZEC network fee comes off the amount.';
+  $('targetHint').textContent = sell ? (asset === 'XLM' ? 'A new, empty address works from 1 XLM. You need no XLM for fees.' : 'The address needs a USDC trustline. You need no XLM for fees.') : `You pay with a Stellar wallet in the next step. About 0.0002 ZEC network fee comes off the amount.`;
+  $('fillTest').hidden = sell || !cfg?.gift;
   if (!cfg) return;
-  const open = sell ? cfg.sellOpen : cfg.buyOpen;
-  $('other').textContent = z ? `${(z / 1e8 * cfg.rate * (sell ? 1 - cfg.spread : 1 + cfg.spread)).toFixed(6)} BNB` : '…';
+  const open = sell ? cfg.sellOpen[asset] : cfg.buyOpen;
+  $('other').textContent = z ? `${(z / 1e8 * cfg.rate[asset] * (sell ? 1 - cfg.spread : 1 + cfg.spread)).toFixed(asset === 'USDC' ? 4 : 3)} ${asset}` : '…';
   $('go').disabled = !open; $('go').textContent = open ? 'Start swap' : 'Out of funds in this direction';
 }
 document.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => { dir = b.dataset.dir; $('target').value = ''; $('formError').textContent = ''; form(); });
-$('amount').oninput = form;
-const guard = (btn, out, f) => async e => { e?.preventDefault?.(); btn.disabled = true; out().textContent = ''; try { await f(); } catch (x) { console.error(x); out().textContent = x.info?.error?.message ?? x.shortMessage ?? x.message; } finally { btn.disabled = false; } };
-$('fill').onclick = guard($('fill'), () => $('formError'), async () => { $('target').value = dir === 'sell' ? await (await evm()).getAddress() : (await noirConnect()).shieldedAddress; });
+$('amount').oninput = form; $('asset').onchange = () => { asset = $('asset').value; form(); };
+const guard = (btn, out, f) => async e => { e?.preventDefault?.(); btn.disabled = true; out().textContent = ''; try { await f(); } catch (x) { console.error(x); out().textContent = x.message ?? String(x); } finally { btn.disabled = false; } };
+$('fill').onclick = guard($('fill'), () => $('formError'), async () => { $('target').value = dir === 'sell' ? await wallet() : (await noirConnect()).shieldedAddress; });
+$('fillTest').onclick = guard($('fillTest'), () => $('formError'), async () => { $('target').value = (await testWallet()).address; });
 $('form').onsubmit = guard($('go'), () => $('formError'), async () => {
   const z = zatoshi(), target = $('target').value.trim(), sell = dir === 'sell';
   if (!(z >= cfg.limits.min && z <= cfg.limits.max)) throw Error(`Enter between ${zecText(cfg.limits.min)} and ${zecText(cfg.limits.max)} ZEC.`);
-  if (sell ? !isAddress(target) : !(await core('check_address', NET, target).then(() => true, () => false))) throw Error(sell ? 'This is not a BNB Chain address.' : 'This is not a shielded Zcash address (it starts with u1).');
-  const signer = sell ? null : await evm(), claimer = sell ? Wallet.createRandom() : null;
-  $('go').textContent = sell ? 'The desk is locking the BNB…' : 'Preparing…';
+  if (sell ? !StrKey.isValidEd25519PublicKey(target) : !(await core('check_address', NET, target).then(() => true, () => false))) throw Error(sell ? 'This is not a Stellar address (it starts with G).' : `This is not a shielded Zcash address (it starts with ${NET === 'main' ? 'u1' : 'utest1'}).`);
+  const funder = sell ? undefined : await wallet(), claimer = sell ? Keypair.random() : null;
+  $('go').textContent = sell ? `The desk is locking the ${asset}…` : 'Preparing…';
   try {
-    const session = hexlify(randomBytes(16)).slice(2), mine = await core('create', sell ? 'seller' : 'buyer', session);
-    const s = { id: session, direction: dir, zatoshi: z, target, mine: mine.private, claimKey: claimer?.privateKey, created: Date.now(), done: {} };
-    const r = await api('swaps', { direction: dir, zatoshi: z, hello: mine.hello, payout: sell ? target : undefined, claimer: claimer?.address, funder: signer ? await signer.getAddress() : undefined });
-    Object.assign(s, { hello: r.hello, terms: r.terms, birthday: r.birthday });
-    await verify(s, sell ? r.tx.open : null);
+    const session = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''), mine = await core('create', sell ? 'seller' : 'buyer', session);
+    const s = { id: session, direction: dir, asset, zatoshi: z, target, mine: mine.private, claimKey: claimer?.secret(), created: Date.now(), done: {} };
+    const r = await api('swaps', { direction: dir, asset, zatoshi: z, hello: mine.hello, payout: sell ? target : undefined, claimer: claimer?.publicKey(), funder });
+    Object.assign(s, { hello: r.hello, terms: r.terms, birthday: r.birthday, claimAccount: r.claimAccount });
+    await verify(s, sell);
     store(s); show(s.id);
   } finally { form(); }
 });
 
 /// Nothing here is taken on trust: the proof, the shared address, every term and the lock itself are checked.
-async function verify(s, opened) {
-  const t = s.terms, sell = s.direction === 'sell', lock = await core('lock', NET, JSON.stringify(s.mine), JSON.stringify(s.hello)), same = (a, b) => a.toLowerCase() === b.toLowerCase();
+async function verify(s, opened = false) {
+  const t = s.terms, sell = s.direction === 'sell', lock = await core('lock', NET, JSON.stringify(s.mine), JSON.stringify(s.hello)), same = (a, b) => a.toLowerCase() === b.toLowerCase().replace('0x', '');
   s.shared = lock.address;
   const [mine, theirs] = sell ? [t.claimPoint, t.refundPoint] : [t.refundPoint, t.claimPoint];
   if (!same(mine, lock.myPoint) || !same(theirs, lock.theirPoint)) throw Error('The offered terms use other keys. Nothing was sent.');
   if (sell && !same(t.payout, s.target)) throw Error('The offered terms pay someone else. Nothing was sent.');
-  if (t.token !== ZeroAddress || t.relayerFee !== '0') throw Error('Unexpected terms. Nothing was sent.');
-  const fair = s.zatoshi / 1e8 * cfg.rate, bnb = +formatEther(t.amount);
-  if (sell ? bnb < fair * 0.97 : bnb > fair * 1.03) throw Error('The price changed too much. Nothing was sent.');
+  if (t.token !== stellar.tokens[s.asset]) throw Error('The offered terms use another asset. Nothing was sent.');
+  if (!sell && t.funder !== account) throw Error('The offered terms name another account. Nothing was sent.');
+  const fair = s.zatoshi / 1e8 * cfg.rate[s.asset], pays = +text(t.amount);
+  if (sell ? pays < fair * 0.97 : pays > fair * 1.03) throw Error('The price changed too much. Nothing was sent.');
   if (t.readyBy - now() < 1500 || t.refundAfter - t.readyBy < 3600) throw Error('The offered deadlines are too short. Nothing was sent.');
-  s.swapId = await chain.idOf(t);
-  if (sell) {
-    await nodes[1].waitForTransaction(opened, 1, 60_000);
-    // Two independent nodes must agree that the BNB is locked.
-    for (const n of nodes) if (STATES[Number(await chain.connect(n).stateOf(s.swapId))] !== 'open') throw Error('The BNB is not locked. Nothing was sent.');
-    if (await nodes[0].getBalance(new Wallet(s.claimKey).address) < 80_000n * 50_000_000n) throw Error('The gas for your claim is missing. Nothing was sent.');
+  s.swapId = await stellar.idOf(t);
+  if (opened) {
+    // Two independent nodes must show the same lock, with exactly these terms.
+    const seen = await Promise.allSettled(stellar.nodes.map(async n => {
+      for (let i = 0; ; i++) { const r = await stellar.get(s.swapId, n); if (r.state === 'open') return stellar.same(r.terms, t); if (i === 6) return false; await new Promise(ok => setTimeout(ok, 2000)); }
+    }));
+    if (seen.some(r => r.status === 'fulfilled' && !r.value) || seen.filter(r => r.value).length < Math.min(2, stellar.nodes.length)) throw Error(`The ${s.asset} is not locked as promised. Nothing was sent.`);
   }
 }
 
@@ -100,65 +135,68 @@ function show(id) { current = id; info = {}; message = problem = ''; history.rep
 
 function draw() {
   const s = all()[current]; if (!s) return;
-  const sell = s.direction === 'sell', st = info.state ?? 'none', d = s.done, bnb = (+formatEther(s.terms.amount)).toFixed(6), z = zecText(s.zatoshi), T = s.terms;
+  const sell = s.direction === 'sell', st = info.state ?? 'none', d = s.done, sum = money(s.terms), z = zecText(s.zatoshi), T = s.terms;
   const at = x => new Date(x * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const back = st === 'refunded', got = info.seen ?? { value: 0, confirmations: 0 }, paid = got.value >= s.zatoshi;
   const rows = sell ? [
-    [`The desk locked ${bnb} BNB for you`, true, info.openTx && link('Transaction', bscTx(info.openTx))],
+    [`The desk locked ${sum} for you`, true, info.openTx && link('Transaction', xlmTx(info.openTx))],
     [`You send ${z} ZEC`, paid || ['ready', 'claimed'].includes(st) || !!d.reclaim, got.txid && link('Shielded transaction', zecTx(got.txid))],
     ['The desk confirms the ZEC', ['ready', 'claimed'].includes(st), paid && st === 'open' ? `${Math.min(got.confirmations, cfg.confirmations)} of ${cfg.confirmations} confirmations` : null],
-    [`You receive ${bnb} BNB`, st === 'claimed', d.claim && link('Transaction', bscTx(d.claim))],
+    [`You receive ${sum}`, st === 'claimed', d.claim && link('Transaction', xlmTx(d.claim))],
   ] : [
-    [`You lock ${bnb} BNB`, st !== 'none', d.open && link('Transaction', bscTx(d.open))],
+    [`You lock ${sum}`, st !== 'none', d.open && link('Transaction', xlmTx(d.open))],
     [`The desk sends ${z} ZEC`, paid || !!d.sweep, got.txid && link('Shielded transaction', zecTx(got.txid))],
-    ['You release the BNB', ['ready', 'claimed'].includes(st), paid && st === 'open' ? `${Math.min(got.confirmations, cfg.confirmations)} of ${cfg.confirmations} confirmations` : null],
+    [`You release the ${s.asset}`, ['ready', 'claimed'].includes(st), paid && st === 'open' ? `${Math.min(got.confirmations, cfg.confirmations)} of ${cfg.confirmations} confirmations` : null],
     ['Your ZEC arrives', !!d.sweep, d.sweep && link('Shielded transaction', zecTx(d.sweep))],
   ];
-  if (back) rows.splice(2, 9, ['The swap was called off', true, 'The BNB went back to its owner.'], ...(sell && (paid || d.reclaim) ? [['Your ZEC comes back', !!d.reclaim, d.reclaim && link('Shielded transaction', zecTx(d.reclaim))]] : []));
+  if (back) rows.splice(2, 9, ['The swap was called off', true, `The ${s.asset} went back to its owner.`], ...(sell && (paid || d.reclaim) ? [['Your ZEC comes back', !!d.reclaim, d.reclaim && link('Shielded transaction', zecTx(d.reclaim))]] : []));
   const first = rows.findIndex(r => !r[1]), over = first < 0;
   const ol = el('ol', { className: 'progress' }, ...rows.map(([t, ok, more], i) => el('li', { className: ok ? 'done' : i === first ? 'now' : '' }, t, ...(more ? [el('small', {}, more)] : []))));
   const box = el('div');
   const btn = (text, f, cls = 'main') => { const b = el('button', { type: 'button', className: cls, textContent: text }); b.onclick = guard(b, () => ({ set textContent(t) { problem = t; if ($('swapError')) $('swapError').textContent = t; } }), f); return b; };
   // The page redraws while a wallet window is open. The button must stay locked, or people pay twice.
-  const wallet = (text, f, cls = 'main') => { const b = btn(asking ? 'Confirm in your wallet…' : text, async () => { asking = true; draw(); try { await f(); } finally { asking = false; draw(); } }, cls); b.disabled = asking; return b; };
+  const ask = (text, f, cls = 'main', wait = 'Confirm in your wallet…') => { const b = btn(asking === text ? wait : text, async () => { asking = text; draw(); try { await f(); } finally { asking = false; draw(); } }, cls); b.disabled = !!asking; return b; };
   if (sell && st === 'open' && !paid && !d.paid) {
     const late = T.readyBy - now() < 20 * 60;
-    if (late) box.append(el('p', {}, 'The time to pay is over. Do not send ZEC to this swap any more. The desk takes its BNB back and you owe nothing.'));
+    if (late) box.append(el('p', {}, 'The time to pay is over. Do not send ZEC to this swap any more. The desk takes its money back and you owe nothing.'));
     else {
       const uri = `zcash:${s.shared}?amount=${z}`, img = el('img', { alt: 'Payment QR code' }); QRCode.toDataURL(uri, { margin: 1, width: 264, errorCorrectionLevel: 'L' }).then(u => img.src = u);
       box.append(el('div', { className: 'pay' }, el('p', {}, `Send exactly ${z} ZEC from a shielded balance before ${at(T.readyBy - 20 * 60)}.`),
         el('div', { className: 'qr' }, img, el('div', { className: 'mono' }, s.shared)),
         el('div', { className: 'actions' }, btn('Copy address', async () => { await navigator.clipboard.writeText(s.shared); message = 'Address copied.'; draw(); }, 'plain'), btn('Copy amount', async () => { await navigator.clipboard.writeText(z); message = 'Amount copied.'; draw(); }, 'plain')),
-        wallet('Pay with Noir Wallet', async () => { const w = await noirConnect(); const tx = await w.signAndSendTransaction({ to: s.shared, amount: z, fundingSource: 'shielded' }); update(s.id, x => { x.done.paid = String(tx?.txid ?? tx); }); message = 'Payment sent.'; })));
+        ...(cfg.gift ? [ask('Pay with free test ZEC', async () => { const tx = await payFromTestWallet(s.shared, s.zatoshi); update(s.id, x => { x.done.paid = tx; }); message = 'Payment sent.'; }, 'main', 'Paying with test ZEC…')] : []),
+        ask('Pay with Noir Wallet', async () => { const w = await noirConnect(); const tx = await w.signAndSendTransaction({ to: s.shared, amount: z, fundingSource: 'shielded' }); update(s.id, x => { x.done.paid = String(tx?.txid ?? tx); }); message = 'Payment sent.'; }, cfg.gift ? 'plain' : 'main')));
     }
   }
-  if (!sell && st === 'none' && !d.open) {
+  if (!sell && st === 'none' && (!d.open || now() - (d.openAt ?? 0) > 180)) {
     if (T.readyBy - now() < 20 * 60) box.append(el('p', {}, 'This offer has expired. Nothing was sent.'));
-    else box.append(wallet(`Lock ${bnb} BNB`, async () => { const w = await evm(); if (getAddress(await w.getAddress()) !== getAddress(T.funder)) throw Error(`Switch your wallet to ${T.funder}.`); await verify(s); const tx = await chain.connect(w).open(T, { value: T.amount }); update(s.id, x => { x.done.open = tx.hash; }); message = 'Waiting for the block…'; draw(); }));
+    else box.append(ask(`Lock ${sum}`, async () => { if (await wallet() !== T.funder) { account = null; throw Error(`Switch your wallet to ${T.funder}.`); } await verify(s); await viaWallet('open', { swap: T }, h => update(s.id, x => { x.done.open = h; x.done.openAt = now(); })); message = ''; await poll(); }));
   }
   if (!sell && st === 'open') {
-    if (paid && got.confirmations >= cfg.confirmations) box.append(el('p', {}, 'Your browser has seen the ZEC at the shared address. Once you release the BNB, the desk collects it and your browser moves the ZEC to you.'), wallet('Release the BNB', async () => { const w = await evm(); const tx = await chain.connect(w).setReady(T); message = 'Waiting for the block…'; draw(); await tx.wait(); await poll(); }));
-    if (now() < T.readyBy - 60) box.append(wallet('Call off and take my BNB back', () => takeBack(s), 'plain'));
+    if (paid && got.confirmations >= cfg.confirmations) box.append(el('p', {}, 'Your browser has seen the ZEC at the shared address. Once you release the money, the desk collects it and your browser moves the ZEC to you.'), ask(`Release the ${s.asset}`, async () => { await viaWallet('set_ready', { id: s.swapId }); await poll(); }));
+    if (now() < T.readyBy - 60) box.append(ask(`Call off and take my ${s.asset} back`, () => takeBack(s), 'plain'));
   }
-  if (!sell && ['open', 'ready'].includes(st) && now() > T.refundAfter + 30) box.append(wallet('Take my BNB back', () => takeBack(s)));
+  if (!sell && ['open', 'ready'].includes(st) && now() > T.refundAfter + 30) box.append(ask(`Take my ${s.asset} back`, () => takeBack(s)));
+  // The claim needs no permission, so any wallet can send it if the one-off account is unusable.
+  if (sell && info.noAccount && !d.claim && ['open', 'ready'].includes(st)) box.append(ask('Collect with my own wallet', async () => { const h = await viaWallet('claim', { id: s.swapId, secret: s.mine.secret }); update(s.id, x => { x.done.claim = h; }); await poll(); }));
   const save = el('div', { className: 'actions' }, btn('Save recovery file', async () => { const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' })), download: `halfkey-${s.id.slice(0, 8)}.json` }); a.click(); }, 'plain'), btn(over ? 'New swap' : 'Leave', async () => show(null), 'plain'));
-  $('swap').replaceChildren(el('h2', { textContent: over ? (back ? 'Swap called off' : 'Swap complete') : `${sell ? 'ZEC to BNB' : 'BNB to ZEC'}` }), ol, box,
+  $('swap').replaceChildren(el('h2', { textContent: over ? (back ? 'Swap called off' : 'Swap complete') : sell ? `ZEC to ${s.asset}` : `${s.asset} to ZEC` }), ol, box,
     ...(message ? [el('p', { className: 'hint', role: 'status' }, message)] : []), el('p', { className: 'error', id: 'swapError', role: 'alert', textContent: problem }),
     ...(over ? [] : [el('p', { className: 'hint' }, 'You can close this page and come back in this browser. Your half of the key exists only here, so save the recovery file if this is not your own device.')]), save);
 }
 const update = (id, f) => { const s = all()[id]; f(s); store(s); return s; };
-async function takeBack(s) { const w = await evm(); const tx = await chain.connect(w).refund(s.terms, '0x' + s.mine.secret); message = 'Waiting for the block…'; draw(); await tx.wait(); await poll(); }
+async function takeBack(s) { await viaWallet('refund', { id: s.swapId, secret: s.mine.secret }); await poll(); }
 
 async function takeZec(s, to) {
   message = 'Computing the shielded transaction. This takes about half a minute.'; draw();
-  const r = await core('sweep', NET, JSON.stringify(s.mine), JSON.stringify(s.hello), await blocks(s.birthday), toBeHex(await chain.secretOf(s.swapId), 32).slice(2), to);
+  const r = await core('sweep', NET, JSON.stringify(s.mine), JSON.stringify(s.hello), await blocks(s.birthday), (await stellar.get(s.swapId)).secret, to);
   await api('zcash/broadcast', { raw: r.raw }); message = ''; return r.txid;
 }
 
 async function poll() {
   if (!current || busy) return; busy = true; lastPoll = Date.now(); const id = current; let s = all()[id];
   try {
-    const sell = s.direction === 'sell', T = s.terms, state = STATES[Number(await chain.stateOf(s.swapId))];
+    const sell = s.direction === 'sell', T = s.terms, state = (await stellar.get(s.swapId)).state;
     const mine = async () => { const r = await core('scan', JSON.stringify(s.mine), JSON.stringify(s.hello), await blocks(s.birthday)), n = r.notes.filter(x => !x.spentIn); return { value: n.reduce((a, x) => a + x.value, 0), confirmations: n.length ? Math.min(...n.map(x => x.confirmations)) : 0, txid: (n[0] ?? r.notes[0])?.txid, tip: r.tip }; };
     const finished = sell ? s.done.claim || s.done.reclaim : s.done.sweep;
     if (id !== current) return;
@@ -170,24 +208,23 @@ async function poll() {
     if (id !== current) return; draw();
     if (sell && !s.done.claim && (state === 'ready' || (state === 'open' && now() > T.readyBy + 5 && info.seen.value >= s.zatoshi)) && now() < T.refundAfter - 300) {
       // Signed here and sent straight to public nodes. The desk learns the secret from the chain, like everyone else.
-      const w = new Wallet(s.claimKey, nodes[0]), tx = await chain.connect(w).claim.populateTransaction(T, '0x' + s.mine.secret);
-      const raw = await w.signTransaction(await w.populateTransaction({ ...tx, type: 0, gasPrice: (await nodes[0].getFeeData()).gasPrice, gasLimit: 130_000n }));
-      const sent = await Promise.any(nodes.map(n => n.broadcastTransaction(raw))); await nodes[0].waitForTransaction(sent.hash, 1, 60_000);
-      s = update(id, x => { x.done.claim = sent.hash; }); info.state = STATES[Number(await chain.stateOf(s.swapId))];
+      const tx = await stellar.call(s.claimAccount, 'claim', { id: s.swapId, secret: s.mine.secret }).catch(e => { if (/not found/i.test(e.message)) { info.noAccount = true; } throw e; });
+      tx.sign(Keypair.fromSecret(s.claimKey)); const h = await stellar.send(tx);
+      s = update(id, x => { x.done.claim = h; }); info.state = 'claimed';
     } else if (!sell && state === 'claimed' && !s.done.sweep) { const tx = await takeZec(s, s.target); update(id, x => { x.done.sweep = tx; }); }
     else if (sell && state === 'refunded' && info.seen?.value && info.seen.confirmations && !s.done.reclaim) {
       const to = s.returnTo ?? prompt('The swap was called off. Enter a shielded Zcash address (u1…) for your ZEC:')?.trim();
       if (to) { await core('check_address', NET, to); update(id, x => { x.returnTo = to; }); const tx = await takeZec(s, to); update(id, x => { x.done.reclaim = tx; }); }
     }
     if (id === current) { draw(); list(); }
-  } catch (e) { console.error(e); if ($('swapError')) $('swapError').textContent = e.shortMessage ?? e.message; }
+  } catch (e) { console.error(e); if ($('swapError')) $('swapError').textContent = e.message; }
   finally { busy = false; }
 }
 setInterval(() => { if (!hidden() || Date.now() - lastPoll > 20_000) poll(); }, 7000);
 
 function list() {
   const rows = Object.values(all()).filter(s => s.id !== current).sort((a, b) => b.created - a.created); $('mine').hidden = !rows.length;
-  $('list').replaceChildren(...rows.map(s => el('li', {}, el('span', {}, `${zecText(s.zatoshi)} ZEC ${s.direction === 'sell' ? 'to' : 'from'} ${(+formatEther(s.terms.amount)).toFixed(6)} BNB, ${new Date(s.created).toLocaleString()}`), el('button', { type: 'button', className: 'plain', textContent: 'Open', onclick: () => { show(s.id); scrollTo(0, 0); } }))));
+  $('list').replaceChildren(...rows.map(s => el('li', {}, el('span', {}, `${zecText(s.zatoshi)} ZEC ${s.direction === 'sell' ? 'to' : 'from'} ${money(s.terms)}, ${new Date(s.created).toLocaleString()}`), el('button', { type: 'button', className: 'plain', textContent: 'Open', onclick: () => { show(s.id); scrollTo(0, 0); } }))));
 }
 
 // --- hide the IP address ---
@@ -196,9 +233,9 @@ const nymText = t => { $('nymState').textContent = t; };
 $('hide').onchange = async () => { await hide($('hide').checked, nymText).catch(() => {}); await load(); };
 if (hidden()) await hide(true, nymText).catch(() => {});
 
-$('contract').href = `https://bscscan.com/address/${CONTRACT}`;
+$('contract').href = `${stellar.explorer}/contract/${CONTRACT}`;
 const short = h => h.slice(0, 10) + '…' + h.slice(-6);
-$('txs').append(el('tbody', {}, ...runs.map(([what, net, h]) => el('tr', {}, el('td', {}, what), el('td', {}, net === 'zec' ? 'Zcash' : 'BNB Chain'), el('td', { className: 'mono' }, link(short(h), (net === 'zec' ? zecTx : bscTx)(h)))))));
-const load = async () => { try { cfg = await api('config'); if (cfg.contract !== CONTRACT) throw Error('The desk uses another contract.'); } catch (e) { $('formError').textContent = 'The desk is offline right now.'; $('go').disabled = true; } form(); };
+$('txs').append(el('tbody', {}, ...runs.map(([what, net, h]) => el('tr', {}, el('td', {}, what), el('td', {}, net === 'zec' ? 'Zcash' : 'Stellar'), el('td', { className: 'mono' }, link(short(h), (net === 'zec' ? zecTx : xlmTx)(h)))))));
+const load = async () => { try { cfg = await api('config'); document.body.classList.toggle('test', cfg.net === 'test'); if (cfg.contract !== CONTRACT) throw Error('The desk uses another contract.'); } catch (e) { $('formError').textContent = 'The desk is offline right now.'; $('go').disabled = true; } form(); };
 await load(); setInterval(load, 60_000);
 const open = location.hash.match(/^#swap-([0-9a-f]{32})$/)?.[1]; if (open && all()[open]) show(open); else list();

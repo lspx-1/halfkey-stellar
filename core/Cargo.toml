@@ -3,7 +3,7 @@ name = "halfkey"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Atomic swaps between shielded ZEC and BNB"
+description = "Atomic swaps between shielded ZEC and Stellar assets"
 
 [dependencies]
 orchard = { version = "0.17.0", default-features = false, features = ["circuit", "std", "zeroize"] }

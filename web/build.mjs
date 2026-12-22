@@ -3,7 +3,7 @@ import { build } from 'esbuild'; import crypto from 'node:crypto'; import fs fro
 fs.rmSync('dist', { recursive: true, force: true }); fs.mkdirSync('dist');
 const copy = (from, name) => { const b = fs.readFileSync(from), [n, e] = name.split('.'), out = `${n}-${crypto.createHash('sha256').update(b).digest('hex').slice(0, 8)}.${e}`; fs.writeFileSync('dist/' + out, b); return out; };
 const bundle = async (entry, define) => {
-  const r = await build({ entryPoints: ['src/' + entry], bundle: true, splitting: true, format: 'esm', minify: true, target: 'es2022', outdir: 'dist', entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', metafile: true, define: { 'process.env.NODE_ENV': '"production"', global: 'globalThis', ...define }, logLevel: 'warning' });
+  const r = await build({ entryPoints: ['src/' + entry], bundle: true, nodePaths: ['node_modules'], inject: ['src/buffer.js'], splitting: true, format: 'esm', minify: true, target: 'es2022', outdir: 'dist', entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', metafile: true, define: { 'process.env.NODE_ENV': '"production"', global: 'globalThis', ...define }, logLevel: 'warning' });
   return path.basename(Object.entries(r.metafile.outputs).find(([f, o]) => o.entryPoint === 'src/' + entry && f.endsWith('.js'))[0]);
 };
 const wasm = copy('pkg/halfkey_bg.wasm', 'halfkey.wasm');

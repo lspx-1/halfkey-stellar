@@ -1,5 +1,5 @@
 //! Browser bindings. Everything is passed as JSON text or bytes.
-use crate::{chain, keys::address, swap::*};
+use crate::{chain, keys::{address, joint_ask, new_wallet, open_wallet}, swap::*};
 use orchard::keys::FullViewingKey;
 use serde_json::json;
 use wasm_bindgen::prelude::*;
@@ -52,4 +52,28 @@ pub fn sweep(net: &str, me: &str, them: &str, data: &[u8], revealed: &str, to: &
 #[wasm_bindgen]
 pub fn check_address(net: &str, s: &str) -> R<()> {
     chain::decode(&chain::network(net).map_err(err)?.0, s).map_err(err).map(|_| ())
+}
+
+/// A throwaway wallet for people who try the demo with test coins. Returns { wallet, address }.
+#[wasm_bindgen]
+pub fn wallet_new(net: &str, birthday: u32) -> R<String> {
+    let (n, _) = chain::network(net).map_err(err)?;
+    let w = new_wallet(birthday);
+    Ok(json!({"address": chain::encode(&n, address(&open_wallet(&w).map_err(err)?.2)), "wallet": w}).to_string())
+}
+
+/// What the throwaway wallet can spend, in zatoshi.
+#[wasm_bindgen]
+pub fn wallet_balance(wallet: &str, data: &[u8]) -> R<String> {
+    Ok(chain::scan_bytes(&open_wallet(wallet).map_err(err)?.2, data).map_err(err)?.balance(1).to_string())
+}
+
+/// Pays from the throwaway wallet. Returns { txid, sent, raw }.
+#[wasm_bindgen]
+pub fn wallet_send(net: &str, wallet: &str, data: &[u8], to: &str, zatoshi: u32) -> R<String> {
+    let (n, _) = chain::network(net).map_err(err)?;
+    let (a, b, v, _) = open_wallet(wallet).map_err(err)?;
+    let s = chain::scan_bytes(&v, data).map_err(err)?;
+    let (raw, txid, sent) = chain::spend(n, &s, 1, &v, &joint_ask(&a, &b, &v).map_err(err)?, chain::decode(&n, to).map_err(err)?, Some(zatoshi.into()), "").map_err(err)?;
+    Ok(json!({"txid": txid, "sent": sent, "raw": hex::encode(raw)}).to_string())
 }

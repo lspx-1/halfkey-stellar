@@ -50,7 +50,7 @@ impl Private {
 }
 
 impl Hello {
-    /// Checks that the point on BNB Chain and the point in the Zcash key hide the same secret.
+    /// Checks that the point in the Stellar contract and the point in the Zcash key hide the same secret.
     pub fn verify(&self, role: Role, session: &str) -> Result<pallas::Point> {
         ensure!(self.role == role && self.session == session, "message belongs to another swap or role");
         let x = Option::<pallas::Point>::from(pallas::Point::from_bytes(&arr(&self.pallas)?)).context("bad Pallas point")?;
@@ -73,7 +73,7 @@ pub fn shared_view(me: &Private, them: &Hello) -> Result<FullViewingKey> {
     }
 }
 
-/// Once the other secret is public on BNB Chain, one side holds the whole spend key.
+/// Once the other secret is public on Stellar, one side holds the whole spend key.
 pub fn shared_spend(me: &Private, them: &Hello, revealed: &str) -> Result<orchard::primitives::redpallas::SigningKey<orchard::primitives::redpallas::SpendAuth>> {
     let r = Half::from_be(arr(revealed)?)?;
     joint_ask(&me.half()?, &r, &shared_view(me, them)?)

@@ -1,8 +1,6 @@
 target/
 node_modules/
-contracts/out/
-contracts/cache/
 *.private.json
-runs/
 web/dist
 *.bin
+contract/test_snapshots/

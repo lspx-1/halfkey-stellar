@@ -28,6 +28,21 @@ export function start(): void;
  */
 export function sweep(net: string, me: string, them: string, data: Uint8Array | number[], revealed: string, to: string): string;
 
+/**
+ * What the throwaway wallet can spend, in zatoshi.
+ */
+export function wallet_balance(wallet: string, data: Uint8Array | number[]): string;
+
+/**
+ * A throwaway wallet for people who try the demo with test coins. Returns { wallet, address }.
+ */
+export function wallet_new(net: string, birthday: number): string;
+
+/**
+ * Pays from the throwaway wallet. Returns { txid, sent, raw }.
+ */
+export function wallet_send(net: string, wallet: string, data: Uint8Array | number[], to: string, zatoshi: number): string;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -38,6 +53,9 @@ export interface InitOutput {
     readonly scan: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly start: () => void;
     readonly sweep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number, number];
+    readonly wallet_balance: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly wallet_new: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly wallet_send: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly rustsecp256k1_v0_14_default_error_callback_fn: (a: number, b: number) => void;
     readonly rustsecp256k1_v0_14_default_illegal_callback_fn: (a: number, b: number) => void;
     readonly rustsecp256k1_v0_14_context_create: (a: number) => number;

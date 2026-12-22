@@ -1,32 +1,42 @@
 [
  [
-  "Noir Wallet, sell: ZEC to the shared address",
+  "ZEC to XLM over Nym: ZEC to the shared address",
   "zec",
-  "b03a0c7ae48d8440ad6bca4bd7d09a93ed9cbf19ad5813fa7216bdf6cb665878"
+  "499c5dca3d27450fef72099dcc6bd5cb0ab127e9aca459b24e2b3b6396e37073"
  ],
  [
-  "Noir Wallet, sell: BNB claimed, secret revealed",
-  "bnb",
-  "0x9f6e7cb21efcb58f61c608ea0fcd9488ecf5ae9b22a53ede4887e45102068b48"
+  "ZEC to XLM over Nym: XLM claimed to a new account",
+  "xlm",
+  "770c810a4a23f0c783ca1e0091ccbc468c197b2dbc76ad7f4221d00330e40920"
  ],
  [
-  "Noir Wallet, buy: BNB locked by the user",
-  "bnb",
-  "0x1245fb705dc5a5780d3da30708ed55f837bf51365e70171825bad94d2c431c4d"
- ],
- [
-  "Noir Wallet, buy: ZEC taken by the user",
+  "ZEC to USDC: ZEC to the shared address",
   "zec",
-  "0355ed0fd9ee9d23022baeec57defb7d5d3e308299ded0c3c3783b7159c24c3a"
+  "d2f6eb301ba5c5b304eecc7df2e8a518b61950074742ecec0a57145969218cb0"
  ],
  [
-  "Called off: BNB back, other secret revealed",
-  "bnb",
-  "0xc7d0437e3829a9c447f4dafae81e46e3173f90b0138f528fb6f6d2bc6686d828"
+  "ZEC to USDC: USDC claimed",
+  "xlm",
+  "1d092bf06683c466ff12e72db6fb2650247f0ae6e93c56a3ecd069e2438d80ed"
+ ],
+ [
+  "XLM to ZEC: XLM locked by the user",
+  "xlm",
+  "785d3db5499e7b3bc2004cf203095ab84b1dcfdd57145efaa5f9341cd4a53bcb"
+ ],
+ [
+  "XLM to ZEC: ZEC taken by the user",
+  "zec",
+  "31e89ad4abd1c690636d23ea6ae2238f8aba0382a594d82d9afc054b5d9bf05e"
+ ],
+ [
+  "Called off: XLM back, other secret revealed",
+  "xlm",
+  "c9be78e4b7c37c7e3ba664211da77ce67ff9e7c685ca54e5c640f5b86070f72a"
  ],
  [
   "Called off: ZEC back with its owner",
   "zec",
-  "0f9adef6a844b7e59853ad628f9aa89891dec7665665a897e820cc2ae72dc88d"
+  "343e2b17b963f9ba0476b9ec399f46e680b5e24ba92fa3a3f91767194afe8dcf"
  ]
 ]

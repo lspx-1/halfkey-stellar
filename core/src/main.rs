@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use halfkey::{chain, keys::*, net as lwd, swap::*};
-use serde_json::{json, Value};
+use serde_json::json;
 use std::fs;
 
 fn json_file<T: serde::de::DeserializeOwned>(p: &str) -> Result<T> { Ok(serde_json::from_str(&fs::read_to_string(p).with_context(|| p.to_string())?)?) }
@@ -15,14 +15,7 @@ fn hello(arg: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Plain test wallet: both halves in one file.
-fn load(path: &str) -> Result<(Half, Half, orchard::keys::FullViewingKey, u32)> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(path)?)?;
-    let h = |k: &str| -> Result<[u8; 32]> { Ok(hex::decode(v[k].as_str().context("field missing")?)?.try_into().ok().context("length")?) };
-    let (a, b) = (Half::from_be(h("a")?)?, Half::from_be(h("b")?)?);
-    let fvk = joint_fvk(&a.point_pallas(), &b.point_pallas(), &h("seedA")?, &h("seedB")?)?;
-    Ok((a, b, fvk, v["birthday"].as_u64().context("birthday")? as u32))
-}
+fn load(path: &str) -> Result<(Half, Half, orchard::keys::FullViewingKey, u32)> { open_wallet(&fs::read_to_string(path)?) }
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -34,10 +27,9 @@ async fn main() -> Result<()> {
     let out = match g(1)? {
         "info" => lwd::info(&mut c).await?,
         "new" => {
-            let s = || hex::encode(Half::random().to_be());
             let birthday = lwd::tip(&mut c).await? - 1;
             fs::OpenOptions::new().write(true).create_new(true).open(g(2)?).context("file already exists")?;
-            fs::write(g(2)?, json!({"a": s(), "b": s(), "seedA": s(), "seedB": s(), "birthday": birthday}).to_string())?;
+            fs::write(g(2)?, new_wallet(birthday))?;
             json!({"address": chain::encode(&net, address(&load(g(2)?)?.2)), "birthday": birthday})
         }
         "address" => json!({"address": chain::encode(&net, address(&load(g(2)?)?.2))}),

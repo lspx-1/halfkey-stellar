@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "scripts": { "start": "node server.mjs" },
-  "dependencies": { "ethers": "^6.13.0" }
+  "dependencies": { "@stellar/stellar-sdk": "17.5.0" }
 }

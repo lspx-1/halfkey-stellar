@@ -18,6 +18,8 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/api/swaps' && req.method === 'POST') { limit(req, 'c', 4); return json(await desk.create(await body(req))); }
     if (u.pathname.startsWith('/api/swaps/')) { limit(req, 's', 120); return json(desk.find(u.pathname.slice(11))); }
     if (u.pathname === '/api/blocks') { limit(req, 'b', 60); const b = await desk.blocks(+u.searchParams.get('from')); res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }); return res.end(b); }
+    if (u.pathname === '/api/zcash/tip') { limit(req, 'h', 60); return json({ tip: await desk.tip() }); }
+    if (u.pathname === '/api/zcash/gift' && req.method === 'POST') { limit(req, 'g', 2); return json(await desk.gift((await body(req)).address)); }
     if (u.pathname === '/api/zcash/broadcast' && req.method === 'POST') { limit(req, 't', 10); return json(await desk.broadcast((await body(req)).raw)); }
     if (u.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
     const f = path.join(root, path.normalize(decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname)));
