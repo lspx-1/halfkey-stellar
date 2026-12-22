@@ -123,6 +123,8 @@ async function verify(s, opened = false) {
   const fair = s.zatoshi / 1e8 * cfg.rate[s.asset], pays = +text(t.amount);
   if (sell ? pays < fair * 0.97 : pays > fair * 1.03) throw Error('The price changed too much. Nothing was sent.');
   if (t.readyBy - now() < 1500 || t.refundAfter - t.readyBy < 3600) throw Error('The offered deadlines are too short. Nothing was sent.');
+  // Without an upper limit, a dishonest desk could lock the money for years.
+  if (t.refundAfter - now() > 86_400) throw Error('The offered deadlines are too far away. Nothing was sent.');
   s.swapId = await stellar.idOf(t);
   if (opened) {
     // Two independent nodes must show the same lock, with exactly these terms.
