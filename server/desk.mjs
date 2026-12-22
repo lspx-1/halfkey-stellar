@@ -42,12 +42,12 @@ const active = () => [...swaps.values()].filter(s => !s.done);
 let price = { value: null, at: 0 };
 /// What one ZEC costs in each asset.
 export async function rate() {
-  if (Date.now() - price.at > 60_000) {
+  if (Date.now() - price.at > 60_000) try {
     const get = async p => +(await (await fetch(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${p}`, { signal: AbortSignal.timeout(8000) })).json()).price;
     const zec = await get('ZECUSDT'), xlm = await get('XLMUSDT'), usdc = await get('USDCUSDT');
     if (!(zec > 5 && zec < 50_000 && xlm > 0.005 && xlm < 50 && usdc > 0.9 && usdc < 1.1)) throw Error('no price right now');
     price = { value: { XLM: zec / xlm, USDC: zec / usdc }, at: Date.now() };
-  }
+  } catch (e) { if (Date.now() - price.at > 5 * 60_000) throw e; } // a short outage of the price source is no reason to stop
   return price.value;
 }
 /// The amount in the asset's smallest unit. The desk earns the spread in both directions.
